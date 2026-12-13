@@ -63,3 +63,27 @@
 @media(max-width:1180px){.office-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.office-meeting-room{grid-column:span 3}}
 @media(max-width:760px){.office-toolbar{align-items:flex-start;flex-direction:column;padding:12px}.office-legend{gap:10px}.office-floor{padding:10px}.office-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.office-room{min-height:205px;padding:8px}.office-meeting-room{grid-column:span 2;min-height:90px}.office-floor-head,.office-floor-footer{font-size:7px;letter-spacing:.7px}.office-bottom-grid{grid-template-columns:1fr}.office-live{font-size:9px;padding:8px 10px}.office-room-desc{font-size:7px}}
 @media(max-width:390px){.office-grid{grid-template-columns:1fr}.office-meeting-room{grid-column:span 1}.office-room{min-height:194px}.office-floor-head span:last-child,.office-floor-footer span:last-child{display:none}}
+
+
+/* Living 2D office: agents walk between desks and room aisles */
+.office-motion-toggle{display:flex;align-items:center;gap:7px;border:1px solid #dce9df;background:#fff;color:#728078;border-radius:9px;padding:8px 10px;font-size:8px;font-weight:800;letter-spacing:.6px;white-space:nowrap;transition:background .2s,border-color .2s,color .2s}
+.office-motion-toggle.is-on{background:#edf8f0;border-color:#b9ddc4;color:#167a45}
+.motion-toggle-dot{width:7px;height:7px;border-radius:50%;background:#aab5ad;flex:none}
+.office-motion-toggle.is-on .motion-toggle-dot{background:#1caa60;box-shadow:0 0 0 4px #1caa601c;animation:motion-status-pulse 1.6s ease-in-out infinite}
+.office-agent-avatar{will-change:transform;transition:filter .2s,box-shadow .2s}
+.office-agent-avatar.is-walking{z-index:6;animation:office-agent-walk 2.1s ease-in-out infinite;filter:drop-shadow(0 4px 4px #168b5040);box-shadow:0 3px 12px #168b5030}
+.office-agent-avatar.is-walking:after{content:"";position:absolute;width:4px;height:4px;left:11px;bottom:-6px;border-radius:50%;background:#168b50;box-shadow:6px 1px 0 #168b50;animation:office-footsteps .55s steps(2,end) infinite}
+.room-status{min-width:42px}
+@keyframes office-agent-walk{
+  0%,100%{transform:translate(0,0) rotate(0deg)}
+  13%{transform:translate(16px,3px) rotate(4deg)}
+  28%{transform:translate(35px,17px) rotate(2deg)}
+  43%{transform:translate(35px,38px) rotate(-2deg)}
+  58%{transform:translate(5px,43px) rotate(-4deg)}
+  73%{transform:translate(-34px,31px) rotate(-1deg)}
+  88%{transform:translate(-34px,8px) rotate(3deg)}
+}
+@keyframes office-footsteps{0%{opacity:.2;transform:translateX(-2px) scale(.7)}50%{opacity:1;transform:translateX(2px) scale(1.1)}100%{opacity:.2;transform:translateX(-2px) scale(.7)}}
+@keyframes motion-status-pulse{0%,100%{box-shadow:0 0 0 3px #1caa6017}50%{box-shadow:0 0 0 6px #1caa600d}}
+@media(max-width:760px){.office-motion-toggle{align-self:flex-start;padding:7px 9px;font-size:7px}}
+@media(prefers-reduced-motion:reduce){.office-agent-avatar.is-walking,.office-motion-toggle.is-on .motion-toggle-dot,.office-agent-avatar.is-walking:after{animation:none}}
