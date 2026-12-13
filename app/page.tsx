@@ -22,6 +22,7 @@ const AGENTS: Agent[] = [
 
 const NAV = [
   { id: "chat", label: "AI bilan ishlash", icon: "✦", group: "WORKSPACE" },
+  { id: "office", label: "2D Office", icon: "▦", group: "WORKSPACE" },
   { id: "agents", label: "Agentlar jamoasi", icon: "◉", group: "WORKSPACE" },
   { id: "tasks", label: "Vazifalar", icon: "☷", group: "WORKSPACE" },
   { id: "files", label: "Fayllar markazi", icon: "▤", group: "WORKSPACE" },
@@ -244,6 +245,44 @@ export default function Home() {
             </>
           )}
 
+          {page === "office" && <>
+            <div className="page-head">
+              <div><div className="eyebrow">VIRTUAL TEAM SPACE · FLOOR 01</div><h1 className="page-title">2D Office</h1><div className="page-desc">Jamoangizning virtual ofisi. Har bir xona — bitta mutaxassis agentning ish joyi.</div></div>
+              <div className="office-live"><span className={`office-live-dot ${loading ? "is-busy" : ""}`}></span>{loading ? "Vazifa bajarilmoqda" : "Ofis ochiq"}<span className="office-live-divider">·</span> 10 ta ish joyi</div>
+            </div>
+            <div className="office-toolbar">
+              <div className="office-toolbar-brand"><span className="office-floor-icon">▦</span><div><div className="office-floor-title">AI AGENT OFFICE</div><div className="office-floor-sub">ASOSIY QAVAT / 2D PLAN</div></div></div>
+              <div className="office-legend"><span><i className="legend-dot legend-ready"></i>Tayyor</span><span><i className="legend-dot legend-busy"></i>Jarayonda</span><span><i className="legend-dot legend-room"></i>Ish xonasi</span></div>
+            </div>
+            <div className="office-floor">
+              <div className="office-floor-head"><span>01 — MUTAXASSISLAR HUDUDI</span><span>TOP VIEW · 2D</span></div>
+              <div className="office-grid">
+                {AGENTS.map((agent, index) => <button className={`office-room room-${index + 1}`} key={agent.id} onClick={() => { setAgentId(agent.id); setPage("chat"); }}>
+                  <div className="office-room-label"><span>{String(index + 1).padStart(2, "0")} / {agent.role.toUpperCase()}</span><span className="room-status"><i className={`legend-dot ${loading && (agentId === agent.id || agentId === "auto" && index < 3) ? "legend-busy" : "legend-ready"}`}></i>{loading && (agentId === agent.id || agentId === "auto" && index < 3) ? "BAND" : "TAYYOR"}</span></div>
+                  <div className="office-station">
+                    <div className="office-chair"></div>
+                    <div className="office-agent-avatar">{agent.emoji}</div>
+                    <div className="office-desk"><span className="desk-screen"></span><span className="desk-lamp">◉</span><span className="desk-keyboard"></span></div>
+                    <span className="desk-cabinet"></span>
+                  </div>
+                  <div className="office-room-name">{agent.name}</div>
+                  <div className="office-room-desc">{agent.description}</div>
+                  <div className="office-room-action">Ish joyiga kirish <span>↗</span></div>
+                </button>)}
+                <div className="office-meeting-room">
+                  <div className="meeting-title">◌ TEAM MEETING ROOM</div>
+                  <div className="meeting-table"><span>🧭</span><span>📊</span><span>💻</span><span>🎨</span><span>📝</span></div>
+                  <div className="meeting-caption">Director boshqaruvida umumiy muhokama</div>
+                </div>
+              </div>
+              <div className="office-floor-footer"><span>AI OFFICE / 10 SPECIALIST DESKS</span><span>WORKSPACE IS READY</span></div>
+            </div>
+            <div className="office-bottom-grid">
+              <div className="panel"><div className="panel-head"><div className="panel-title">Ofis qoidalari</div><span className="status">AUTO ROUTING</span></div><div className="office-rule"><b>01</b><span>Vazifani yuboring — Director uni kerakli xonaga yo'naltiradi.</span></div><div className="office-rule"><b>02</b><span>Har bir agent o'z mutaxassisligi bo'yicha mustaqil ishlaydi.</span></div><div className="office-rule"><b>03</b><span>Natijalar umumiy uchrashuv xonasida jamlanadi.</span></div></div>
+              <div className="panel office-director-card"><div className="office-director-icon">🧭</div><div className="panel-title">AI Director</div><p className="small-note">Ofis boshqaruvchisi va topshiriqlar koordinatori.</p><button className="btn btn-small" onClick={() => { setAgentId("director"); setPage("chat"); }}>Director bilan gaplashish →</button></div>
+            </div>
+          </>}
+
           {page === "agents" && <>
             <div className="page-head"><div><div className="eyebrow">SPECIALIST TEAM</div><h1 className="page-title">Agentlar jamoasi</h1><div className="page-desc">Har bir mutaxassis uchun mustaqil rol va ish yo'riqnomasi mavjud.</div></div><span className="model-tag">10 TA AGENT</span></div>
             <div className="page-grid">{AGENTS.map(agent => <div className="agent-card" key={agent.id}><div className="agent-card-top"><div className="agent-avatar">{agent.emoji}</div><div><div className="row-title">{agent.name}</div><div className="row-sub">{agent.role}</div></div></div><p>{agent.description}</p><div className="agent-card-footer"><span className="status">Rol sozlangan</span><button className="text-link" onClick={() => { setAgentId(agent.id); setPage("chat"); }}>Vazifa berish →</button></div></div>)}</div>
@@ -290,7 +329,7 @@ export default function Home() {
       </main>
 
       <nav className="mobile-nav">
-        {NAV.filter(item => ["chat","agents","tasks","files","settings"].includes(item.id)).map(item => <button key={item.id} className={page === item.id ? "active" : ""} onClick={() => setPage(item.id)}><span>{item.icon}</span>{item.id === "chat" ? "AI Chat" : item.id === "agents" ? "Agentlar" : item.id === "tasks" ? "Vazifalar" : item.id === "files" ? "Fayllar" : "Sozlama"}</button>)}
+        {NAV.filter(item => ["chat","office","agents","tasks","files"].includes(item.id)).map(item => <button key={item.id} className={page === item.id ? "active" : ""} onClick={() => setPage(item.id)}><span>{item.icon}</span>{item.id === "chat" ? "AI Chat" : item.id === "office" ? "2D Office" : item.id === "agents" ? "Agentlar" : item.id === "tasks" ? "Vazifalar" : "Fayllar"}</button>)}
       </nav>
       {toast && <div className="toast">{toast}</div>}
     </div>
