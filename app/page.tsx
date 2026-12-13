@@ -284,6 +284,13 @@ export default function Home() {
                   <div className="office-room-action">Ish joyiga kirish <span>↗</span></div>
                 </button>;
                 })}
+                <div className="office-corridor">
+                  <div className="corridor-track">
+                    <span className="corridor-label">UMUMIY YO'LAK</span>
+                    <span className={`corridor-agent ${officeMotionEnabled ? "is-walking" : ""}`}>{AGENTS[officeMotionIndex].emoji}</span>
+                    <span className="corridor-caption">{officeMotionEnabled ? `${AGENTS[officeMotionIndex].name} yo'lak bo'ylab harakatlanmoqda` : "Harakat pauzada"}</span>
+                  </div>
+                </div>
                 <div className="office-meeting-room">
                   <div className="meeting-title">◌ TEAM MEETING ROOM</div>
                   <div className="meeting-table"><span>🧭</span><span>📊</span><span>💻</span><span>🎨</span><span>📝</span></div>
