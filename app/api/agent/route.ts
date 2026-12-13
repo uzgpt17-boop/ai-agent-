@@ -46,15 +46,23 @@ async function askGrok(instructions: string, input: string, maxOutputTokens: num
         { role: "system", content: instructions },
         { role: "user", content: input },
       ],
-      max_tokens: maxOutputTokens,
+      max_completion_tokens: maxOutputTokens,
       temperature: 0.2,
     }),
     signal: AbortSignal.timeout(55_000),
   });
-  const data = await response.json().catch(() => ({}));
+  const responseText = await response.text();
+  let data: any = {};
+  try { data = responseText ? JSON.parse(responseText) : {}; } catch { data = {}; }
   if (!response.ok) {
-    const detail = typeof data?.error?.message === "string" ? data.error.message : typeof data?.message === "string" ? data.message : `xAI API HTTP ${response.status}`;
-    throw new Error(detail);
+    const detail =
+      (typeof data?.error === "string" ? data.error : undefined) ||
+      (typeof data?.error?.message === "string" ? data.error.message : undefined) ||
+      (typeof data?.message === "string" ? data.message : undefined) ||
+      (typeof data?.detail === "string" ? data.detail : undefined) ||
+      (responseText ? responseText.slice(0, 500) : `xAI API HTTP ${response.status}`);
+    console.error("xai_api_error", { status: response.status, detail: String(detail).slice(0, 500) });
+    throw new Error(`xAI API HTTP ${response.status}: ${String(detail).slice(0, 400)}`);
   }
   const outputText = data?.choices?.[0]?.message?.content;
   if (typeof outputText !== "string" || !outputText.trim()) throw new Error("Grok javobi bo'sh qaytdi.");
