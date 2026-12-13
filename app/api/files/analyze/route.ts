@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
       totalPages = document.numPages;
       const pages = Array.from({ length: Math.min(document.numPages, 40) }, (_, index) => index + 1);
       const parsed = await extractText(document, { mergePages: true, pages });
-      extractedText = typeof parsed.text === "string" ? parsed.text : parsed.text.join("\n");
+      extractedText = parsed.text;
     } else if (extension === "docx") {
       const parsed = await mammoth.extractRawText({ buffer });
       extractedText = parsed.value;
