@@ -34,14 +34,79 @@ function routeToAgents(message: string, selected: string) {
   return ranked.length ? ranked.slice(0, 3).map(item => item.agent) : [agents[0]];
 }
 
-async function askGrok(instructions: string, input: string, maxOutputTokens: number) {
+type AIProvider = "gemini" | "grok";
+
+function selectProvider(): AIProvider {
+  const requested = (process.env.AI_PROVIDER || "auto").toLowerCase();
+  const hasGemini = Boolean(process.env.GEMINI_API_KEY);
+  const hasGrok = Boolean(process.env.XAI_API_KEY);
+
+  if (requested === "gemini") {
+    if (!hasGemini) throw new Error("GEMINI_API_KEY topilmadi. Vercel Environment Variables ga Gemini kalitini kiriting.");
+    return "gemini";
+  }
+  if (requested === "grok") {
+    if (!hasGrok) throw new Error("XAI_API_KEY topilmadi. Vercel Environment Variables ga xAI kalitini kiriting.");
+    return "grok";
+  }
+  if (hasGemini) return "gemini";
+  if (hasGrok) return "grok";
+  throw new Error("GEMINI_API_KEY topilmadi. Vercel Environment Variables ga Gemini kalitini kiriting.");
+}
+
+function getModel(provider: AIProvider) {
+  return provider === "gemini"
+    ? (process.env.GEMINI_MODEL || "gemini-3.8-flash")
+    : (process.env.XAI_MODEL || "grok-4.7");
+}
+
+async function askGemini(model: string, instructions: string, input: string, maxOutputTokens: number) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("GEMINI_API_KEY topilmadi. Vercel Environment Variables ga Gemini kalitini kiriting.");
+
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    {
+      method: "POST",
+      headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: instructions }] },
+        contents: [{ role: "user", parts: [{ text: input }] }],
+        generationConfig: { maxOutputTokens, temperature: 0.2 },
+      }),
+      signal: AbortSignal.timeout(55_000),
+    },
+  );
+
+  const responseText = await response.text();
+  let data: any = {};
+  try { data = responseText ? JSON.parse(responseText) : {}; } catch { data = {}; }
+
+  if (!response.ok) {
+    const detail = data?.error?.message || data?.message || (responseText ? responseText.slice(0, 500) : `Gemini API HTTP ${response.status}`);
+    console.error("gemini_api_error", { status: response.status, detail: String(detail).slice(0, 500) });
+    throw new Error(`Gemini API HTTP ${response.status}: ${String(detail).slice(0, 400)}`);
+  }
+
+  const parts = data?.candidates?.[0]?.content?.parts;
+  const outputText = Array.isArray(parts)
+    ? parts.map((part: { text?: string }) => typeof part.text === "string" ? part.text : "").join("").trim()
+    : "";
+  if (!outputText) {
+    const reason = data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason || "no text returned";
+    throw new Error(`Gemini javobi bo'sh qaytdi (${reason}).`);
+  }
+  return outputText;
+}
+
+async function askGrok(model: string, instructions: string, input: string, maxOutputTokens: number) {
   const apiKey = process.env.XAI_API_KEY;
-  if (!apiKey) throw new Error("XAI_API_KEY topilmadi. Vercel Environment Variables ga Grok kalitini kiriting.");
+  if (!apiKey) throw new Error("XAI_API_KEY topilmadi. Vercel Environment Variables ga xAI kalitini kiriting.");
   const response = await fetch("https://api.x.ai/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: process.env.XAI_MODEL || "grok-4.7",
+      model,
       messages: [
         { role: "system", content: instructions },
         { role: "user", content: input },
@@ -67,6 +132,12 @@ async function askGrok(instructions: string, input: string, maxOutputTokens: num
   const outputText = data?.choices?.[0]?.message?.content;
   if (typeof outputText !== "string" || !outputText.trim()) throw new Error("Grok javobi bo'sh qaytdi.");
   return outputText;
+}
+
+async function askAI(provider: AIProvider, model: string, instructions: string, input: string, maxOutputTokens: number) {
+  return provider === "gemini"
+    ? askGemini(model, instructions, input, maxOutputTokens)
+    : askGrok(model, instructions, input, maxOutputTokens);
 }
 
 const recentRequests = new Map<string, { count: number; resetAt: number }>();
@@ -97,7 +168,8 @@ export async function POST(request: NextRequest) {
     if (!message) return NextResponse.json({ error: "Vazifa matni kiritilmagan." }, { status: 400 });
     if (message.length > 12_000) return NextResponse.json({ error: "Vazifa matni juda uzun (12 000 belgigacha)." }, { status: 413 });
 
-    const model = process.env.XAI_MODEL || "grok-4.7";
+    const provider = selectProvider();
+    const model = getModel(provider);
     const specialists = routeToAgents(message, selectedAgent);
     const historyText = history.map((item: { role?: string; content?: string }) =>
       `${item.role === "assistant" ? "ASSISTANT" : "USER"}: ${String(item.content || "").slice(0, 2500)}`
@@ -110,7 +182,7 @@ export async function POST(request: NextRequest) {
 
     const reports: string[] = [];
     for (const specialist of specialists) {
-      const result = await askGrok(
+      const result = await askAI(provider, model,
         `${specialist.instructions}\nAnswer in the same language as the user's request. Be specific and transparent about limitations.`,
         prompt,
         1400,
@@ -120,7 +192,7 @@ export async function POST(request: NextRequest) {
 
     let answer = reports[0] || "";
     if (reports.length > 1 || specialists[0]?.id !== "director") {
-      const finalResult = await askGrok(
+      const finalResult = await askAI(provider, model,
         "You are AI Director of a multi-agent office. Combine specialist findings into one coherent and useful response. Remove duplication, keep important disagreements visible, and never claim actions or verification that did not occur. Answer in the user's language.",
         `USER TASK:\n${message}\n\nSPECIALIST REPORTS:\n${reports.join("\n\n---\n\n")}`,
         1800,
@@ -134,12 +206,13 @@ export async function POST(request: NextRequest) {
       agentsUsed: specialists.map(agent => ({ id: agent.id, name: agent.name })),
       completedAt: new Date().toISOString(),
       mode: "multi-agent",
+      provider,
     });
   } catch (error) {
     console.error("agent_request_failed", error);
     const reason = error instanceof Error ? error.message : "AI so'rovini bajarishda noma'lum xato.";
-    const authHint = /api key|authorization|401|403|credit|billing/i.test(reason)
-      ? " xAI Console API key va billing holatini tekshiring."
+    const authHint = /api key|authorization|401|403|credit|billing|429/i.test(reason)
+      ? " Google AI Studio API kaliti, modelga kirish huquqi va kvota/billing holatini tekshiring."
       : "";
     return NextResponse.json({ error: `AI so'rov bajarilmadi: ${reason.slice(0, 280)}.${authHint}` }, { status: 500 });
   }
