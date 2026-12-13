@@ -1,4 +1,3 @@
-import { generateText } from "ai";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -35,6 +34,22 @@ function routeToAgents(message: string, selected: string) {
   return ranked.length ? ranked.slice(0, 3).map(item => item.agent) : [agents[0]];
 }
 
+async function askGrok(instructions: string, input: string, maxOutputTokens: number) {
+  const apiKey = process.env.XAI_API_KEY;
+  if (!apiKey) throw new Error("XAI_API_KEY topilmadi. Vercel Environment Variables ga Grok kalitini kiriting.");
+  const response = await fetch("https://api.x.ai/v1/responses", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: process.env.XAI_MODEL || "grok-4.7", instructions, input, max_output_tokens: maxOutputTokens }),
+    signal: AbortSignal.timeout(55_000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof data?.error?.message === "string" ? data.error.message : `xAI API HTTP ${response.status}`);
+  const outputText = typeof data?.output_text === "string" ? data.output_text : Array.isArray(data?.output) ? data.output.flatMap((item: any) => Array.isArray(item?.content) ? item.content : []).filter((item: any) => item?.type === "output_text" && typeof item?.text === "string").map((item: any) => item.text).join("\n") : "";
+  if (!outputText.trim()) throw new Error("Grok javobi bo'sh qaytdi.");
+  return outputText;
+}
+
 const recentRequests = new Map<string, { count: number; resetAt: number }>();
 function isRateLimited(key: string) {
   const now = Date.now();
@@ -63,7 +78,7 @@ export async function POST(request: NextRequest) {
     if (!message) return NextResponse.json({ error: "Vazifa matni kiritilmagan." }, { status: 400 });
     if (message.length > 12_000) return NextResponse.json({ error: "Vazifa matni juda uzun (12 000 belgigacha)." }, { status: 413 });
 
-    const model = process.env.AI_GATEWAY_MODEL || "google/gemini-3.1-flash-lite";
+    const model = process.env.XAI_MODEL || "grok-4.7";
     const specialists = routeToAgents(message, selectedAgent);
     const historyText = history.map((item: { role?: string; content?: string }) =>
       `${item.role === "assistant" ? "ASSISTANT" : "USER"}: ${String(item.content || "").slice(0, 2500)}`
@@ -76,26 +91,22 @@ export async function POST(request: NextRequest) {
 
     const reports: string[] = [];
     for (const specialist of specialists) {
-      const result = await generateText({
-        model,
-        system: `${specialist.instructions}\nAnswer in the same language as the user's request. Be specific and transparent about limitations.`,
+      const result = await askGrok(
+        `${specialist.instructions}\nAnswer in the same language as the user's request. Be specific and transparent about limitations.`,
         prompt,
-        maxOutputTokens: 1400,
-        temperature: 0.2,
-      });
-      reports.push(`SPECIALIST: ${specialist.name}\n${result.text}`);
+        1400,
+      );
+      reports.push(`SPECIALIST: ${specialist.name}\n${result}`);
     }
 
     let answer = reports[0] || "";
     if (reports.length > 1 || specialists[0]?.id !== "director") {
-      const finalResult = await generateText({
-        model,
-        system: "You are AI Director of a multi-agent office. Combine specialist findings into one coherent and useful response. Remove duplication, keep important disagreements visible, and never claim actions or verification that did not occur. Answer in the user's language.",
-        prompt: `USER TASK:\n${message}\n\nSPECIALIST REPORTS:\n${reports.join("\n\n---\n\n")}`,
-        maxOutputTokens: 1800,
-        temperature: 0.2,
-      });
-      answer = finalResult.text;
+      const finalResult = await askGrok(
+        "You are AI Director of a multi-agent office. Combine specialist findings into one coherent and useful response. Remove duplication, keep important disagreements visible, and never claim actions or verification that did not occur. Answer in the user's language.",
+        `USER TASK:\n${message}\n\nSPECIALIST REPORTS:\n${reports.join("\n\n---\n\n")}`,
+        1800,
+      );
+      answer = finalResult;
     }
 
     return NextResponse.json({
@@ -108,8 +119,8 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("agent_request_failed", error);
     const reason = error instanceof Error ? error.message : "AI so'rovini bajarishda noma'lum xato.";
-    const authHint = /auth|token|gateway|credential|401|403/i.test(reason)
-      ? " Vercel AI Gateway autentifikatsiyasi yoki loyiha ruxsatlarini tekshirish kerak."
+    const authHint = /api key|authorization|401|403|credit|billing/i.test(reason)
+      ? " xAI Console API key va billing holatini tekshiring."
       : "";
     return NextResponse.json({ error: `AI so'rov bajarilmadi: ${reason.slice(0, 280)}.${authHint}` }, { status: 500 });
   }
