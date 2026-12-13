@@ -6,7 +6,7 @@ A universal multi-agent workspace built with Next.js and the Vercel AI SDK.
 - Ten specialised agent roles coordinated by AI Director.
 - Automatic task routing to up to three specialists, followed by a Director synthesis.
 - Server-side Vercel AI Gateway model calls.
-- PDF, DOCX, XLSX, XLS, CSV, TXT and Markdown text extraction (8 MB per file).
+- PDF, DOCX, XLSX, CSV, TXT and Markdown text extraction (8 MB per file).
 - Chat and task history stored in browser storage in this first release.
 - Server-side file processing, type/size validation and request throttling.
 
