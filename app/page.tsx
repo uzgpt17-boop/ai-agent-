@@ -96,10 +96,7 @@ export default function Home() {
     event?.preventDefault();
     const text = draft.trim();
     if (!text || loading) return;
-    const attachedText = files.map(file => `FILE: ${file.name}
-${file.extractedText}`).join("
-
-").slice(0, 80_000);
+    const attachedText = files.map(file => \`FILE: \${file.name}\n\${file.extractedText}\`).join("\n\n").slice(0, 80_000);
     const userMessage: ChatMessage = { id: makeId(), role: "user", content: text, time: new Date().toISOString() };
     const previous = messages.slice(-8).map(message => ({ role: message.role, content: message.content }));
     setMessages(current => [...current, userMessage]);
