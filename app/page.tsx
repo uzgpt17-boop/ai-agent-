@@ -23,7 +23,8 @@ const AGENTS: Agent[] = [
 ];
 
 const NAV = [
-  { id: "control", label: "Live Control Center", icon: "◉", group: "WORKSPACE" },\n  { id: "chat", label: "AI bilan ishlash", icon: "✦", group: "WORKSPACE" },
+  { id: "control", label: "Live Control Center", icon: "◉", group: "WORKSPACE" },
+  { id: "chat", label: "AI bilan ishlash", icon: "✦", group: "WORKSPACE" },
   { id: "office", label: "2D Office", icon: "▦", group: "WORKSPACE" },
   { id: "agents", label: "Agentlar jamoasi", icon: "◉", group: "WORKSPACE" },
   { id: "tasks", label: "Vazifalar", icon: "☷", group: "WORKSPACE" },
@@ -53,7 +54,9 @@ export default function Home() {
   const [toast, setToast] = useState("");
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [officeMotionIndex, setOfficeMotionIndex] = useState(0);
-  const [officeMotionEnabled, setOfficeMotionEnabled] = useState(true);\n  const [liveRun, setLiveRun] = useState<LiveRun | null>(null);\n  const [runHistory, setRunHistory] = useState<LiveRun[]>([]);
+  const [officeMotionEnabled, setOfficeMotionEnabled] = useState(true);
+  const [liveRun, setLiveRun] = useState<LiveRun | null>(null);
+  const [runHistory, setRunHistory] = useState<LiveRun[]>([]);
 
   useEffect(() => {
     try {
@@ -93,7 +96,10 @@ export default function Home() {
     event?.preventDefault();
     const text = draft.trim();
     if (!text || loading) return;
-    const attachedText = files.map(file => `FILE: ${file.name}\n${file.extractedText}`).join("\n\n").slice(0, 80_000);
+    const attachedText = files.map(file => `FILE: ${file.name}
+${file.extractedText}`).join("
+
+").slice(0, 80_000);
     const userMessage: ChatMessage = { id: makeId(), role: "user", content: text, time: new Date().toISOString() };
     const previous = messages.slice(-8).map(message => ({ role: message.role, content: message.content }));
     setMessages(current => [...current, userMessage]);
@@ -137,7 +143,8 @@ export default function Home() {
       while (true) {
         const { value, done } = await reader.read();
         buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
-        const lines = buffer.split("\\n"); buffer = lines.pop() || "";
+        const lines = buffer.split("\
+"); buffer = lines.pop() || "";
         for (const line of lines) if (line.trim()) consume(JSON.parse(line));
         if (done) break;
       }
@@ -151,7 +158,8 @@ export default function Home() {
         agent: data.agentsUsed.map((agent: { name: string }) => agent.name).join(" → "), status: "Bajarildi", createdAt: "Hozir" }, ...current].slice(0, 100));
       setFiles([]);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Tarmoq xatosi.";\n      setLiveRun(current => current && current.status === "running" ? { ...current, status: "error", error: message, events: [{ id: makeId(), text: message, time: new Date().toISOString(), status: "error" }, ...current.events] } : current);
+      const message = error instanceof Error ? error.message : "Tarmoq xatosi.";
+      setLiveRun(current => current && current.status === "running" ? { ...current, status: "error", error: message, events: [{ id: makeId(), text: message, time: new Date().toISOString(), status: "error" }, ...current.events] } : current);
       setMessages(current => [...current, {
         id: makeId(), role: "assistant", content: `Xatolik: ${message}`, time: new Date().toISOString()
       }]);
@@ -255,7 +263,8 @@ export default function Home() {
             </div>
             <div className="control-footer"><span>Haqiqiy holat server oqimidan olinadi</span><button className="btn btn-small" onClick={()=>setPage("chat")}>＋ Yangi vazifa yuborish</button></div>
           </>}
-\n          {page === "chat" && (
+
+          {page === "chat" && (
             <>
               <div className="page-head">
                 <div><div className="eyebrow">MULTI-AGENT WORKSPACE</div><h1 className="page-title">AI Agent Office</h1><div className="page-desc">Vazifani bering. Kerakli agentlar birgalikda ishlaydi.</div></div>
