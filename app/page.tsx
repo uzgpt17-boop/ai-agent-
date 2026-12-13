@@ -131,7 +131,7 @@ export default function Home() {
         } else if (event.type === "error") {
           finalData = event;
           setLiveRun(current => current ? { ...current, status: "error", error: event.error,
-            events: [{ id: makeId(), text: event.error, time: stamp, status: "error" }, ...current.events] : current);
+            events: [{ id: makeId(), text: event.error, time: stamp, status: "error" }, ...current.events] } : current);
         }
       };
       while (true) {
@@ -151,7 +151,7 @@ export default function Home() {
         agent: data.agentsUsed.map((agent: { name: string }) => agent.name).join(" → "), status: "Bajarildi", createdAt: "Hozir" }, ...current].slice(0, 100));
       setFiles([]);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Tarmoq xatosi.";
+      const message = error instanceof Error ? error.message : "Tarmoq xatosi.";\n      setLiveRun(current => current && current.status === "running" ? { ...current, status: "error", error: message, events: [{ id: makeId(), text: message, time: new Date().toISOString(), status: "error" }, ...current.events] } : current);
       setMessages(current => [...current, {
         id: makeId(), role: "assistant", content: `Xatolik: ${message}`, time: new Date().toISOString()
       }]);
@@ -402,7 +402,7 @@ export default function Home() {
       </main>
 
       <nav className="mobile-nav">
-        {NAV.filter(item => ["chat","office","agents","tasks","files"].includes(item.id)).map(item => <button key={item.id} className={page === item.id ? "active" : ""} onClick={() => setPage(item.id)}><span>{item.icon}</span>{item.id === "control" ? "Live" : item.id === "chat" ? "AI Chat" : item.id === "office" ? "2D Office" : item.id === "agents" ? "Agentlar" : "Vazifalar"}</button>)}
+        {NAV.filter(item => ["control","chat","office","agents","tasks"].includes(item.id)).map(item => <button key={item.id} className={page === item.id ? "active" : ""} onClick={() => setPage(item.id)}><span>{item.icon}</span>{item.id === "control" ? "Live" : item.id === "chat" ? "AI Chat" : item.id === "office" ? "2D Office" : item.id === "agents" ? "Agentlar" : "Vazifalar"}</button>)}
       </nav>
       {toast && <div className="toast">{toast}</div>}
     </div>
