@@ -37,16 +37,27 @@ function routeToAgents(message: string, selected: string) {
 async function askGrok(instructions: string, input: string, maxOutputTokens: number) {
   const apiKey = process.env.XAI_API_KEY;
   if (!apiKey) throw new Error("XAI_API_KEY topilmadi. Vercel Environment Variables ga Grok kalitini kiriting.");
-  const response = await fetch("https://api.x.ai/v1/responses", {
+  const response = await fetch("https://api.x.ai/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: process.env.XAI_MODEL || "grok-4.7", instructions, input, max_output_tokens: maxOutputTokens }),
+    body: JSON.stringify({
+      model: process.env.XAI_MODEL || "grok-4.7",
+      messages: [
+        { role: "system", content: instructions },
+        { role: "user", content: input },
+      ],
+      max_tokens: maxOutputTokens,
+      temperature: 0.2,
+    }),
     signal: AbortSignal.timeout(55_000),
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(typeof data?.error?.message === "string" ? data.error.message : `xAI API HTTP ${response.status}`);
-  const outputText = typeof data?.output_text === "string" ? data.output_text : Array.isArray(data?.output) ? data.output.flatMap((item: any) => Array.isArray(item?.content) ? item.content : []).filter((item: any) => item?.type === "output_text" && typeof item?.text === "string").map((item: any) => item.text).join("\n") : "";
-  if (!outputText.trim()) throw new Error("Grok javobi bo'sh qaytdi.");
+  if (!response.ok) {
+    const detail = typeof data?.error?.message === "string" ? data.error.message : typeof data?.message === "string" ? data.message : `xAI API HTTP ${response.status}`;
+    throw new Error(detail);
+  }
+  const outputText = data?.choices?.[0]?.message?.content;
+  if (typeof outputText !== "string" || !outputText.trim()) throw new Error("Grok javobi bo'sh qaytdi.");
   return outputText;
 }
 
