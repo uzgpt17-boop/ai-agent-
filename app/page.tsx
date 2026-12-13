@@ -6,6 +6,8 @@ type Agent = { id: string; name: string; role: string; emoji: string; descriptio
 type ChatMessage = { id: string; role: "user" | "assistant"; content: string; agentNames?: string[]; time: string };
 type UploadedFile = { name: string; size: number; type: string; extractedText: string; characters: number; truncated: boolean };
 type Task = { id: string; title: string; agent: string; status: string; createdAt: string };
+type LiveAgent = { id: string; name: string; title?: string; status: "waiting" | "working" | "done" | "error"; stage?: string; preview?: string };
+type LiveRun = { id: string; task: string; provider: string; model: string; status: "running" | "completed" | "error"; agents: LiveAgent[]; events: { id: string; text: string; time: string; status: string }[]; startedAt: string; completedAt?: string; answer?: string; error?: string };
 
 const AGENTS: Agent[] = [
   { id: "director", name: "AI Director", role: "Boshqaruvchi", emoji: "🧭", description: "Vazifani tushunadi, ishlarni mutaxassislarga taqsimlaydi va yakuniy natijani yig'adi." },
@@ -21,7 +23,7 @@ const AGENTS: Agent[] = [
 ];
 
 const NAV = [
-  { id: "chat", label: "AI bilan ishlash", icon: "✦", group: "WORKSPACE" },
+  { id: "control", label: "Live Control Center", icon: "◉", group: "WORKSPACE" },\n  { id: "chat", label: "AI bilan ishlash", icon: "✦", group: "WORKSPACE" },
   { id: "office", label: "2D Office", icon: "▦", group: "WORKSPACE" },
   { id: "agents", label: "Agentlar jamoasi", icon: "◉", group: "WORKSPACE" },
   { id: "tasks", label: "Vazifalar", icon: "☷", group: "WORKSPACE" },
@@ -40,7 +42,7 @@ function makeId() { return typeof crypto !== "undefined" && "randomUUID" in cryp
 function formatSize(bytes: number) { return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`; }
 
 export default function Home() {
-  const [page, setPage] = useState("chat");
+  const [page, setPage] = useState("control");
   const [agentId, setAgentId] = useState("auto");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
@@ -51,7 +53,7 @@ export default function Home() {
   const [toast, setToast] = useState("");
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [officeMotionIndex, setOfficeMotionIndex] = useState(0);
-  const [officeMotionEnabled, setOfficeMotionEnabled] = useState(true);
+  const [officeMotionEnabled, setOfficeMotionEnabled] = useState(true);\n  const [liveRun, setLiveRun] = useState<LiveRun | null>(null);\n  const [runHistory, setRunHistory] = useState<LiveRun[]>([]);
 
   useEffect(() => {
     try {
@@ -103,21 +105,50 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: text, agentId, fileContext: attachedText, history: previous }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "AI so'rov bajarilmadi.");
-      setMessages(current => [...current, {
-        id: makeId(),
-        role: "assistant",
-        content: data.answer || "Javob qaytmadi.",
-        agentNames: (data.agentsUsed || []).map((agent: { name: string }) => agent.name),
-        time: data.completedAt || new Date().toISOString(),
-      }]);
-      if (data.agentsUsed?.length) {
-        setTasks(current => [{
-          id: makeId(), title: text.slice(0, 90), agent: data.agentsUsed.map((agent: { name: string }) => agent.name).join(" → "),
-          status: "Bajarildi", createdAt: "Hozir"
-        }, ...current].slice(0, 100));
+      if (!response.ok || !response.body) throw new Error("AI server javobi olinmadi.");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let finalData: any = null;
+      const consume = (event: any) => {
+        const stamp = new Date().toISOString();
+        if (event.type === "started") {
+          setLiveRun({ id: makeId(), task: text, provider: event.provider, model: event.model, status: "running",
+            agents: (event.agents || []).map((a: any) => ({ ...a, status: "waiting" })),
+            events: [{ id: makeId(), text: "AI Director vazifani qabul qildi va mutaxassislarni tanladi", time: stamp, status: "done" }], startedAt: stamp });
+        } else if (event.type === "agent_start") {
+          setLiveRun(current => current ? { ...current, agents: current.agents.map(a => a.id === event.agent.id ? { ...a, status: "working", stage: event.stage } : a),
+            events: [{ id: makeId(), text: event.agent.name + " ish boshladi · " + event.stage, time: stamp, status: "working" }, ...current.events] } : current);
+        } else if (event.type === "agent_done") {
+          setLiveRun(current => current ? { ...current, agents: current.agents.map(a => a.id === event.agent.id ? { ...a, status: "done", preview: event.preview } : a),
+            events: [{ id: makeId(), text: event.agent.name + " tahlilni yakunladi", time: stamp, status: "done" }, ...current.events] } : current);
+        } else if (event.type === "synthesis_start") {
+          setLiveRun(current => current ? { ...current, events: [{ id: makeId(), text: event.stage, time: stamp, status: "working" }, ...current.events] } : current);
+        } else if (event.type === "complete") {
+          finalData = event;
+          setLiveRun(current => current ? { ...current, status: "completed", completedAt: stamp, answer: event.answer,
+            events: [{ id: makeId(), text: "Yakuniy javob tayyor", time: stamp, status: "done" }, ...current.events] } : current);
+        } else if (event.type === "error") {
+          finalData = event;
+          setLiveRun(current => current ? { ...current, status: "error", error: event.error,
+            events: [{ id: makeId(), text: event.error, time: stamp, status: "error" }, ...current.events] : current);
+        }
+      };
+      while (true) {
+        const { value, done } = await reader.read();
+        buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+        const lines = buffer.split("\\n"); buffer = lines.pop() || "";
+        for (const line of lines) if (line.trim()) consume(JSON.parse(line));
+        if (done) break;
       }
+      if (buffer.trim()) consume(JSON.parse(buffer));
+      if (finalData?.type === "error") throw new Error(finalData.error);
+      if (!finalData || finalData.type !== "complete") throw new Error("AI jarayoni kutilmaganda to'xtadi.");
+      const data = finalData;
+      setMessages(current => [...current, { id: makeId(), role: "assistant", content: data.answer || "Javob qaytmadi.",
+        agentNames: (data.agentsUsed || []).map((agent: { name: string }) => agent.name), time: data.completedAt || new Date().toISOString() }]);
+      if (data.agentsUsed?.length) setTasks(current => [{ id: makeId(), title: text.slice(0, 90),
+        agent: data.agentsUsed.map((agent: { name: string }) => agent.name).join(" → "), status: "Bajarildi", createdAt: "Hozir" }, ...current].slice(0, 100));
       setFiles([]);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Tarmoq xatosi.";
@@ -204,7 +235,27 @@ export default function Home() {
           <div className="profile"><span className="profile-avatar">U</span><span className="profile-label">Administrator</span></div>
         </header>
         <div className="workspace">
-          {page === "chat" && (
+
+          {page === "control" && <>
+            <div className="page-head"><div><div className="eyebrow">REAL-TIME ORCHESTRATION · 01</div><h1 className="page-title">Live Control Center</h1><div className="page-desc">Barcha agentlar, vazifalar va ish bosqichlari bitta boshqaruv panelida.</div></div><span className={liveRun?.status === "running" ? "status status-running" : "status"}>{liveRun?.status === "running" ? "● LIVE · JARAYONDA" : liveRun?.status === "error" ? "XATOLIK" : "MONITORING TAYYOR"}</span></div>
+            <div className="stats-grid">
+              <div className="stat-card"><div className="stat-label">Agentlar jamoasi</div><div className="stat-value">10</div><div className="stat-foot">Mutaxassis profillari</div></div>
+              <div className="stat-card"><div className="stat-label">Faol agentlar</div><div className="stat-value">{liveRun?.agents.filter(a => a.status === "working").length || 0}</div><div className="stat-foot">Hozir AI so'rov bajarayotgan</div></div>
+              <div className="stat-card"><div className="stat-label">Yakunlangan agentlar</div><div className="stat-value">{liveRun?.agents.filter(a => a.status === "done").length || 0}</div><div className="stat-foot">Joriy vazifa doirasida</div></div>
+              <div className="stat-card"><div className="stat-label">Bajarilgan vazifalar</div><div className="stat-value">{completedTasks}</div><div className="stat-foot">Brauzer tarixida</div></div>
+            </div>
+            <div className="control-grid">
+              <section className="panel">
+                <div className="panel-head"><div><div className="panel-title">Joriy vazifa</div><div className="row-sub">Agentlar ketma-ket bajarish zanjiri</div></div><span className="model-tag">{liveRun ? liveRun.provider.toUpperCase() + " · " + liveRun.model : "GEMINI READY"}</span></div>
+                {liveRun ? <><div className="control-task">{liveRun.task}</div><div className="control-progress"><span style={{width: (liveRun.agents.length ? (liveRun.agents.filter(a=>a.status==="done").length / liveRun.agents.length)*100 : 0) + "%"}} /></div><div className="control-meta">{liveRun.status === "running" ? "AI jarayoni davom etmoqda..." : liveRun.status === "completed" ? "Vazifa muvaffaqiyatli yakunlandi" : "Jarayon xato bilan to'xtadi"}</div>{liveRun.error && <div className="control-error">{liveRun.error}</div>}</> : <div className="empty">Hozircha faol vazifa yo'q. AI Chat bo'limidan topshiriq yuboring — jarayon shu yerda jonli ko'rinadi.</div>}
+                <div className="panel-head" style={{marginTop:20}}><div className="panel-title">Agentlar holati</div><button className="text-link" onClick={()=>setPage("agents")}>Jamoani ko'rish →</button></div>
+                <div className="control-agents">{(liveRun?.agents.length ? liveRun.agents : AGENTS.map(a=>({...a,status:"waiting" as const}))).map((agent:any)=><div className="control-agent" key={agent.id}><span className="control-agent-icon">{AGENTS.find(a=>a.id===agent.id)?.emoji || "◉"}</span><div className="row-main"><div className="row-title">{agent.name}</div><div className="row-sub">{agent.title || AGENTS.find(a=>a.id===agent.id)?.role || "Mutaxassis"}</div>{agent.preview && <div className="control-preview">{agent.preview}</div>}</div><span className={"status " + (agent.status==="working"?"status-running":agent.status==="waiting"?"status-muted":"")}>{agent.status==="working"?"ISHLAYAPTI":agent.status==="done"?"TUGADI":agent.status==="error"?"XATO":"NAVBATDA"}</span></div>)}</div>
+              </section>
+              <section className="panel"><div className="panel-head"><div className="panel-title">Jonli jarayonlar jurnali</div><span className="row-sub">{liveRun?.events.length || 0} ta hodisa</span></div><div className="control-timeline">{liveRun?.events.map(event=><div className="control-event" key={event.id}><i className={event.status==="error"?"event-error":event.status==="working"?"event-working":"event-done"}></i><div><div className="row-title">{event.text}</div><div className="row-sub">{new Date(event.time).toLocaleTimeString("uz-UZ")}</div></div></div>) || <div className="empty">Jarayon boshlanganda hodisalar shu yerda paydo bo'ladi.</div>}</div><div className="panel-head" style={{marginTop:22}}><div className="panel-title">Oxirgi vazifalar</div><button className="text-link" onClick={()=>setPage("tasks")}>Barchasi</button></div>{tasks.slice(0,5).map(task=><div className="activity-line" key={task.id}><b>{task.title}</b><div className="row-sub">{task.agent} · {task.status}</div></div>)}</section>
+            </div>
+            <div className="control-footer"><span>Haqiqiy holat server oqimidan olinadi</span><button className="btn btn-small" onClick={()=>setPage("chat")}>＋ Yangi vazifa yuborish</button></div>
+          </>}
+\n          {page === "chat" && (
             <>
               <div className="page-head">
                 <div><div className="eyebrow">MULTI-AGENT WORKSPACE</div><h1 className="page-title">AI Agent Office</h1><div className="page-desc">Vazifani bering. Kerakli agentlar birgalikda ishlaydi.</div></div>
@@ -351,7 +402,7 @@ export default function Home() {
       </main>
 
       <nav className="mobile-nav">
-        {NAV.filter(item => ["chat","office","agents","tasks","files"].includes(item.id)).map(item => <button key={item.id} className={page === item.id ? "active" : ""} onClick={() => setPage(item.id)}><span>{item.icon}</span>{item.id === "chat" ? "AI Chat" : item.id === "office" ? "2D Office" : item.id === "agents" ? "Agentlar" : item.id === "tasks" ? "Vazifalar" : "Fayllar"}</button>)}
+        {NAV.filter(item => ["chat","office","agents","tasks","files"].includes(item.id)).map(item => <button key={item.id} className={page === item.id ? "active" : ""} onClick={() => setPage(item.id)}><span>{item.icon}</span>{item.id === "control" ? "Live" : item.id === "chat" ? "AI Chat" : item.id === "office" ? "2D Office" : item.id === "agents" ? "Agentlar" : "Vazifalar"}</button>)}
       </nav>
       {toast && <div className="toast">{toast}</div>}
     </div>
