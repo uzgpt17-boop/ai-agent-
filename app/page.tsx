@@ -50,6 +50,8 @@ export default function Home() {
   const [uploading, setUploading] = useState(false);
   const [toast, setToast] = useState("");
   const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [officeMotionIndex, setOfficeMotionIndex] = useState(0);
+  const [officeMotionEnabled, setOfficeMotionEnabled] = useState(true);
 
   useEffect(() => {
     try {
@@ -60,6 +62,14 @@ export default function Home() {
     } catch { /* Ignore invalid browser cache and start clean. */ }
     setHistoryLoaded(true);
   }, []);
+
+  useEffect(() => {
+    if (!officeMotionEnabled) return;
+    const timer = window.setInterval(() => {
+      setOfficeMotionIndex(current => (current + 1) % AGENTS.length);
+    }, 2100);
+    return () => window.clearInterval(timer);
+  }, [officeMotionEnabled]);
 
   useEffect(() => {
     if (historyLoaded) localStorage.setItem("aio-chat-history-v1", JSON.stringify(messages.slice(-80)));
@@ -253,22 +263,27 @@ export default function Home() {
             <div className="office-toolbar">
               <div className="office-toolbar-brand"><span className="office-floor-icon">▦</span><div><div className="office-floor-title">AI AGENT OFFICE</div><div className="office-floor-sub">ASOSIY QAVAT / 2D PLAN</div></div></div>
               <div className="office-legend"><span><i className="legend-dot legend-ready"></i>Tayyor</span><span><i className="legend-dot legend-busy"></i>Jarayonda</span><span><i className="legend-dot legend-room"></i>Ish xonasi</span></div>
+              <button type="button" className={`office-motion-toggle ${officeMotionEnabled ? "is-on" : ""}`} aria-pressed={officeMotionEnabled} onClick={() => setOfficeMotionEnabled(value => !value)}><span className="motion-toggle-dot"></span>{officeMotionEnabled ? "HARAKAT YOQILGAN" : "HARAKAT TO'XTATILGAN"}</button>
             </div>
             <div className="office-floor">
               <div className="office-floor-head"><span>01 — MUTAXASSISLAR HUDUDI</span><span>TOP VIEW · 2D</span></div>
               <div className="office-grid">
-                {AGENTS.map((agent, index) => <button className={`office-room room-${index + 1}`} key={agent.id} onClick={() => { setAgentId(agent.id); setPage("chat"); }}>
-                  <div className="office-room-label"><span>{String(index + 1).padStart(2, "0")} / {agent.role.toUpperCase()}</span><span className="room-status"><i className={`legend-dot ${loading && (agentId === agent.id || agentId === "auto" && index < 3) ? "legend-busy" : "legend-ready"}`}></i>{loading && (agentId === agent.id || agentId === "auto" && index < 3) ? "BAND" : "TAYYOR"}</span></div>
+                {AGENTS.map((agent, index) => {
+                  const isAgentWorking = loading && (agentId === agent.id || agentId === "auto" && index < 3);
+                  const isAgentWalking = officeMotionEnabled && officeMotionIndex === index && !isAgentWorking;
+                  return <button className={`office-room room-${index + 1}`} key={agent.id} onClick={() => { setAgentId(agent.id); setPage("chat"); }}>
+                  <div className="office-room-label"><span>{String(index + 1).padStart(2, "0")} / {agent.role.toUpperCase()}</span><span className="room-status"><i className={`legend-dot ${isAgentWorking || isAgentWalking ? "legend-busy" : "legend-ready"}`}></i>{isAgentWorking ? "BAND" : isAgentWalking ? "YOLDA" : "TAYYOR"}</span></div>
                   <div className="office-station">
                     <div className="office-chair"></div>
-                    <div className="office-agent-avatar">{agent.emoji}</div>
+                    <div className={`office-agent-avatar ${isAgentWalking ? "is-walking" : ""}`}>{agent.emoji}</div>
                     <div className="office-desk"><span className="desk-screen"></span><span className="desk-lamp">◉</span><span className="desk-keyboard"></span></div>
                     <span className="desk-cabinet"></span>
                   </div>
                   <div className="office-room-name">{agent.name}</div>
                   <div className="office-room-desc">{agent.description}</div>
                   <div className="office-room-action">Ish joyiga kirish <span>↗</span></div>
-                </button>)}
+                </button>;
+                })}
                 <div className="office-meeting-room">
                   <div className="meeting-title">◌ TEAM MEETING ROOM</div>
                   <div className="meeting-table"><span>🧭</span><span>📊</span><span>💻</span><span>🎨</span><span>📝</span></div>
