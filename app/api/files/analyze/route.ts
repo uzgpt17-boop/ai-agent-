@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import ExcelJS from "exceljs";
+import * as XLSX from "xlsx";
 import mammoth from "mammoth";
 import { extractText, getDocumentProxy } from "unpdf";
 
@@ -8,17 +8,6 @@ export const maxDuration = 60;
 
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
 const ALLOWED = new Set(["pdf", "xlsx", "docx", "csv", "txt", "md"]);
-
-function cellText(value: ExcelJS.CellValue): string {
-  if (value === null || value === undefined) return "";
-  if (value instanceof Date) return value.toISOString();
-  if (typeof value === "object") {
-    if ("text" in value && typeof value.text === "string") return value.text;
-    if ("result" in value && value.result !== undefined) return String(value.result);
-    return JSON.stringify(value);
-  }
-  return String(value);
-}
 
 export async function POST(request: NextRequest) {
   try {
@@ -45,19 +34,11 @@ export async function POST(request: NextRequest) {
       const parsed = await mammoth.extractRawText({ buffer });
       extractedText = parsed.value;
     } else if (extension === "xlsx") {
-      const workbook = new ExcelJS.Workbook();
-      await workbook.xlsx.load(buffer);
-      const sheets: string[] = [];
-      for (const worksheet of workbook.worksheets) {
-        const lines: string[] = [];
-        worksheet.eachRow({ includeEmpty: false }, row => {
-          const values: string[] = [];
-          row.eachCell({ includeEmpty: true }, cell => values.push(cellText(cell.value)));
-          lines.push(values.join("\t"));
-        });
-        sheets.push(`SHEET: ${worksheet.name}\n${lines.join("\n")}`);
-      }
-      extractedText = sheets.join("\n\n");
+      const workbook = XLSX.read(buffer, { type: "buffer", cellDates: true });
+      extractedText = workbook.SheetNames.map(name => {
+        const sheet = workbook.Sheets[name];
+        return `SHEET: ${name}\n${XLSX.utils.sheet_to_csv(sheet, { blankrows: false })}`;
+      }).join("\n\n");
     } else {
       extractedText = buffer.toString("utf-8");
     }
