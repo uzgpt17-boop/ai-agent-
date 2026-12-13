@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "ai": "^6.0.0",
-    "mammoth": "^1.11.0",
+    "mammoth": "1.13.1",
     "next": "^15.5.29",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
